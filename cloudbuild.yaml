@@ -1,0 +1,41 @@
+steps:
+  - name: "python:3.12-slim"
+    id: "run-unit-and-golden-tests"
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        python3 -m unittest discover -s tests -v
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-image"
+    args:
+      - "build"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO_NAME}/meeting-copilot-adk:${SHORT_SHA}"
+      - "."
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "push-image"
+    args:
+      - "push"
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO_NAME}/meeting-copilot-adk:${SHORT_SHA}"
+
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    id: "deploy-cloud-run"
+    entrypoint: "gcloud"
+    args:
+      - "run"
+      - "deploy"
+      - "meeting-copilot-adk"
+      - "--image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO_NAME}/meeting-copilot-adk:${SHORT_SHA}"
+      - "--region=${_REGION}"
+      - "--set-secrets=SESSION_DB_URL=meeting-copilot-adk-session-db-url:latest,GOOGLE_API_KEY=meeting-copilot-adk-gemini-api-key:latest"
+      - "--set-env-vars=SESSION_BACKEND=database,ENABLE_CLOUD_TRACE=true,ENABLE_CLOUD_LOGGING=true,ENABLE_CLOUD_DLP=true"
+
+substitutions:
+  _REGION: "us-central1"
+  _REPO_NAME: "meeting-copilot"
+
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO_NAME}/meeting-copilot-adk:${SHORT_SHA}"
